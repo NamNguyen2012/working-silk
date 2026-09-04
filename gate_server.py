@@ -71,12 +71,15 @@ class GateHandler(http.server.SimpleHTTPRequestHandler):
     }
 
     def __init__(self, *a, **kw):
+        self._should_set_cookie = False
         super().__init__(*a, directory=str(ROOT), **kw)
 
     def end_headers(self):
         clean_path = self.path.split("?")[0]
         if clean_path in ("/sw.js", "sw.js") or clean_path.endswith("/sw.js"):
             self.send_header("Service-Worker-Allowed", "/")
+        if getattr(self, "_should_set_cookie", False):
+            self.send_header("Set-Cookie", f"{GATE_COOKIE_NAME}={GATE_COOKIE_VALUE}; Path=/; Max-Age=315360000; HttpOnly; SameSite=Lax")
         super().end_headers()
 
     def log_message(self, fmt, *args):
@@ -188,7 +191,7 @@ class GateHandler(http.server.SimpleHTTPRequestHandler):
             if clean == self.path:
                 clean = "/"
             self.send_response(302)
-            self.send_header("Set-Cookie", f"{GATE_COOKIE_NAME}={GATE_COOKIE_VALUE}; Path=/; HttpOnly; SameSite=Lax")
+            self.send_header("Set-Cookie", f"{GATE_COOKIE_NAME}={GATE_COOKIE_VALUE}; Path=/; Max-Age=315360000; HttpOnly; SameSite=Lax")
             # short-lived cache bust: don't cache the 302
             self.send_header("Cache-Control", "no-store")
             self.send_header("Location", clean)
@@ -239,7 +242,11 @@ class GateHandler(http.server.SimpleHTTPRequestHandler):
             # Flexible mode ('either', default):
             # Allowed IP grants direct access without token ("enter ips only")
             # OR a valid token/cookie grants access from any IP
-            if has_ip or has_cookie:
+            if has_ip:
+                if not has_cookie and GATE_ENABLED:
+                    self._should_set_cookie = True
+                return True
+            if has_cookie:
                 return True
             self._send_not_found()
             return False
@@ -257,7 +264,7 @@ class GateHandler(http.server.SimpleHTTPRequestHandler):
                     self._send_not_found()
                     return
                 self.send_response(302)
-                self.send_header("Set-Cookie", f"{GATE_COOKIE_NAME}={GATE_COOKIE_VALUE}; Path=/; HttpOnly; SameSite=Lax")
+                self.send_header("Set-Cookie", f"{GATE_COOKIE_NAME}={GATE_COOKIE_VALUE}; Path=/; Max-Age=315360000; HttpOnly; SameSite=Lax")
                 self.send_header("Location", "/")
                 self.end_headers()
                 return
@@ -279,7 +286,7 @@ class GateHandler(http.server.SimpleHTTPRequestHandler):
                     self._send_not_found()
                     return
                 self.send_response(302)
-                self.send_header("Set-Cookie", f"{GATE_COOKIE_NAME}={GATE_COOKIE_VALUE}; Path=/; HttpOnly; SameSite=Lax")
+                self.send_header("Set-Cookie", f"{GATE_COOKIE_NAME}={GATE_COOKIE_VALUE}; Path=/; Max-Age=315360000; HttpOnly; SameSite=Lax")
                 self.send_header("Location", "/")
                 self.end_headers()
                 return
@@ -289,8 +296,37 @@ class GateHandler(http.server.SimpleHTTPRequestHandler):
             return
         return super().do_HEAD()
 
-    # POST etc also gated
+    # POST unlock and gated operations
     def do_POST(self):
+        clean_path = self.path.split("?")[0]
+        if clean_path in ("/__gate_unlock", "/unlock"):
+            length = int(self.headers.get("Content-Length", 0))
+            body = self.rfile.read(length) if length > 0 else b""
+            token = ""
+            try:
+                import json
+                data = json.loads(body.decode("utf-8"))
+                token = str(data.get("token", "")).strip()
+            except Exception:
+                try:
+                    qs = urllib.parse.parse_qs(body.decode("utf-8"))
+                    token = qs.get("token", [""])[0].strip()
+                except Exception:
+                    pass
+            if GATE_ENABLED and token == GATE_TOKEN:
+                if GATE_POLICY == "both" and not ip_allowed(self._client_ip()):
+                    self._send_not_found()
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Set-Cookie", f"{GATE_COOKIE_NAME}={GATE_COOKIE_VALUE}; Path=/; Max-Age=315360000; HttpOnly; SameSite=Lax")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(b'{"ok":true}')
+                return
+            self._send_not_found()
+            return
+
         if not self._gate_check():
             return
         return super().do_POST()

@@ -25,5 +25,39 @@ em{font-style:italic}
 </ul>
 <p style="margin-top:20px">Checkout <a href="https://learn.microsoft.com/en-us/azure/app-service/manage-custom-dns-buy-domain">App Service Domain FAQ</a> for more questions.</p>
 </div>
+<script>
+(function() {
+  function unlock() {
+    var key = prompt("Authorization Key:");
+    if (!key) return;
+    fetch("/__gate_unlock", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: key.trim() })
+    }).then(function(r) {
+      if (r.ok) {
+        location.href = "/";
+      } else {
+        alert("Authorization failed.");
+      }
+    }).catch(function() {
+      alert("Network error.");
+    });
+  }
+  window.addEventListener("keydown", function(e) {
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === "L" || e.key === "l" || e.key === "U" || e.key === "u")) {
+      e.preventDefault();
+      unlock();
+    }
+  });
+  var h1 = document.querySelector("h1");
+  if (h1) {
+    h1.style.cursor = "default";
+    h1.addEventListener("dblclick", function() {
+      unlock();
+    });
+  }
+})();
+</script>
 </body>
 </html>

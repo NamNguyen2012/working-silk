@@ -10,6 +10,7 @@ param(
     [string]$AllowedIPs = "",
     [switch]$AddCurrentIP,
     [string]$GatePolicy = "either",
+    [switch]$SkipUpload,
     [string]$StagingDir = "dist/azure-staging",
     [string]$ZipPath = "dist/silksong-shell.zip"
 )
@@ -239,20 +240,24 @@ if (-not $corsMatches) {
 # 12. Execution: Upload Assets to Blob Storage
 Write-Step "Uploading StreamingAssets to Azure Blob Container"
 
-$streamingAssetsSrc = Join-Path $stageResult.assetsDir "StreamingAssets"
-if (Test-Path $streamingAssetsSrc) {
-    Write-Host "  Uploading batch from '$streamingAssetsSrc' to '$ContainerName/StreamingAssets'..."
-    az storage blob upload-batch `
-        --account-name $StorageAccount `
-        --auth-mode key `
-        --destination "$ContainerName/StreamingAssets" `
-        --source $streamingAssetsSrc `
-        --overwrite `
-        --only-show-errors
-    if ($LASTEXITCODE -ne 0) {
-        Fail-Fast "Failed to upload assets to blob storage."
+if (-not $SkipUpload) {
+    $streamingAssetsSrc = Join-Path $stageResult.assetsDir "StreamingAssets"
+    if (Test-Path $streamingAssetsSrc) {
+        Write-Host "  Uploading batch from '$streamingAssetsSrc' to '$ContainerName/StreamingAssets'..."
+        az storage blob upload-batch `
+            --account-name $StorageAccount `
+            --auth-mode key `
+            --destination "$ContainerName/StreamingAssets" `
+            --source $streamingAssetsSrc `
+            --overwrite `
+            --only-show-errors
+        if ($LASTEXITCODE -ne 0) {
+            Fail-Fast "Failed to upload assets to blob storage."
+        }
+        Write-Success "StreamingAssets uploaded successfully."
     }
-    Write-Success "StreamingAssets uploaded successfully."
+} else {
+    Write-Host "  Skipping blob upload (-SkipUpload specified)."
 }
 
 # 13. Execution: Create or Update Web App

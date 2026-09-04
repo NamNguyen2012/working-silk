@@ -1,4 +1,4 @@
-﻿import assert from 'node:assert/strict';
+import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { copyFile, lstat, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
@@ -27,6 +27,7 @@ const REQUIRED_SHELL_FILES = [
 const OPTIONAL_SERVER_FILES = [
   'gate_server.py',
   '404.html',
+  'manifest.webmanifest',
 ];
 
 const RUNTIME_EXTENSIONS = new Set(['.bin', '.hash', '.json', '.bundle', '.webm']);
