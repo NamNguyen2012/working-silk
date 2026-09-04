@@ -57,6 +57,8 @@ def has_valid_cookie(cookie_header: str) -> bool:
     return needle in cookie_header.split(";")  # fallback already covered
 
 class GateHandler(http.server.SimpleHTTPRequestHandler):
+    server_version = ""
+    sys_version = ""
     extensions_map = {
         **http.server.SimpleHTTPRequestHandler.extensions_map,
         ".js": "application/javascript",

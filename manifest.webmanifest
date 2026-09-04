@@ -1,7 +1,4 @@
 {
-  "name": "App",
-  "short_name": "App",
-  "description": "Web Application",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

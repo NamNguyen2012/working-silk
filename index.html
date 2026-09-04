@@ -4,7 +4,7 @@
     <base href="./">
     <meta charset="utf-8">
     <meta name="theme-color" content="#000000">
-    <title>App</title>
+    <title></title>
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="stylesheet" href="TemplateData/style.css">
     <!-- Persistent crash/OOM telemetry: must load BEFORE Unity so it captures early aborts. -->
@@ -21,13 +21,8 @@
     <!-- Freeze the engine while the window is unfocused; resumes immediately on return.
          Must load BEFORE Unity: it wraps setInterval to catch the engine's tick driver. -->
     <script src="pause-on-blur.js"></script>
-    <style>
-      #mem { position:fixed; top:0; left:0; z-index:9999; background:#000c; color:#0f0;
-             font:13px/1.4 monospace; padding:6px 10px; white-space:pre; }
-    </style>
   </head>
   <body>
-    <div id="mem">mem: waiting…</div>
     <div id="loading-text" style="color:white;font-size:32px;font-family:monospace;text-align:center;margin-top:20px;">LOADING (local)…</div>
     <div id="unity-container">
       <canvas id="unity-canvas" width=960 height=600 tabindex="-1"></canvas>
@@ -58,45 +53,7 @@ const RENDER_SCALE = 0.75;
 })();
 // ------------------------------------------------------------------------
 const loadingText = document.querySelector("#loading-text");
-const memEl = document.querySelector("#mem");
 let unityInstance = null;
-let peakHeap = 0;
-
-// --- FPS meter ----------------------------------------------------------
-let fps = 0, _frames = 0, _lastFpsT = performance.now();
-(function tickFps(){
-  _frames++;
-  const now = performance.now();
-  if (now - _lastFpsT >= 2000) {   // average FPS over a 2s window (refreshes every 2s)
-    fps = Math.round((_frames * 1000) / (now - _lastFpsT));
-    _frames = 0; _lastFpsT = now;
-  }
-  requestAnimationFrame(tickFps);
-})();
-// ------------------------------------------------------------------------
-
-// Poll the wasm heap size + JS perf memory once a second.
-function fmtMB(b){ return (b/1048576).toFixed(1)+"MB"; }
-setInterval(() => {
-  let parts = [];
-  try {
-    // Unity exposes the heap as Module.HEAPU8 (the wasm linear memory view).
-    const M = (unityInstance && unityInstance.Module) || window.Module;
-    if (M && M.HEAPU8) {
-      const heap = M.HEAPU8.length;
-      if (heap > peakHeap) peakHeap = heap;
-      parts.push("wasmHeap=" + fmtMB(heap));
-      parts.push("peak=" + fmtMB(peakHeap));
-    }
-  } catch(e){}
-  if (performance.memory) {
-    parts.push("jsUsed=" + fmtMB(performance.memory.usedJSHeapSize));
-  }
-  parts.push("fps=" + fps);
-  const cv = document.querySelector("#unity-canvas");
-  if (cv && cv.width) parts.push("render=" + cv.width + "x" + cv.height);
-  memEl.textContent = "mem: " + (parts.join("  ") || "no Module yet");
-}, 1000);
 
 function unityShowBanner(msg, type){
   // Surface OOM / errors prominently and keep them.
@@ -120,8 +77,8 @@ const config = {
   frameworkUrl: buildUrl + "/w-pt.framework.js.unityweb",
   codeUrl: buildUrl + "/w-pt.wasm.unityweb",
   streamingAssetsUrl: STREAMING_ASSETS_URL,
-  companyName: "EDUrocks Group, Truffled, GN-Math",
-  productName: "Hollow Knight SilkSong",
+  companyName: "",
+  productName: "",
   productVersion: "1.0",
   showBanner: unityShowBanner,
   // Never cache build files in IndexedDB — always refetch from our local server.
