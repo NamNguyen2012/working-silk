@@ -4,7 +4,7 @@
     <base href="./">
     <meta charset="utf-8">
     <meta name="theme-color" content="#000000">
-    <title>Hollow Knight: Silksong</title>
+    <title>App</title>
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="stylesheet" href="TemplateData/style.css">
     <!-- Persistent crash/OOM telemetry: must load BEFORE Unity so it captures early aborts. -->
@@ -42,7 +42,7 @@
 // Unity sizes its WebGL/WebGPU backbuffer to the canvas DISPLAY size (here
 // fullscreen, 100%x100%) multiplied by window.devicePixelRatio. On a high-DPI
 // monitor that means rendering millions of extra pixels every frame, which is
-// the dominant GPU cost for this 2D game. We override devicePixelRatio so Unity
+// the dominant GPU cost for this 2D application. We override devicePixelRatio so Unity
 // renders at a fixed scale. 1.0 = native CSS pixels (no retina multiply).
 // Lower RENDER_SCALE further (e.g. 0.75 / 0.5) for more FPS at lower sharpness.
 const RENDER_SCALE = 0.75;
@@ -137,7 +137,7 @@ window.ssOfflineReady.then(() => {
   script.onload = () => {
     createUnityInstance(document.querySelector("#unity-canvas"), config, (p) => {
       progressBarFull.style.width = (p*100)+"%";
-      loadingText.textContent = "STARTING SILKSONG… " + (p*100).toFixed(0) + "%";
+      loadingText.textContent = "STARTING… " + (p*100).toFixed(0) + "%";
     }).then((inst) => {
       unityInstance = inst;
       window.unityInstance = inst;

@@ -1,4 +1,4 @@
-// ss-save-autocopy.js — copy the slot JSON to clipboard as soon as the game
+// ss-save-autocopy.js — copy the slot JSON to clipboard as soon as the app
 // writes it to IndexedDB (bench save, Save & Quit, auto-save, etc.).
 // Silksong persists via IDBFS -> IndexedDB db "/idbfs" store "FILE_DATA"
 // key = "/idbfs/<hash>/userN.dat"  value = { timestamp, mode, contents: Uint8Array }.
@@ -229,7 +229,7 @@
           try { key = this.keyPath ? val[this.keyPath] : null; } catch (e) {}
         }
         if (key) onSlotWrite(key, val);
-      } catch (e) { /* never break game's write */ }
+      } catch (e) { /* never break engine's write */ }
       return orig.apply(this, args);
     }
     wrapped.__ssAutoWrap = true;
@@ -257,7 +257,7 @@
         }
       } catch (e) {}
       if (lastJson) { doCopy(lastJson, lastSlot); return "copied lastJson"; }
-      return "no save available to test — make a save in-game first";
+      return "no save available to test — make a save first";
     },
   };
   console.log("[ss-autocopy] ready — will auto-copy slot JSON on IDB put (bench / Save & Quit). Test: __ssAutoCopy.testCopy()");

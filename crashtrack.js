@@ -1,4 +1,4 @@
-// crashtrack.js — persistent OOM/crash telemetry for the Silksong WebGL port.
+// crashtrack.js — persistent OOM/crash telemetry for the WebGL port.
 //
 // WHY: the on-screen mem overlay disappears the instant the tab OOM-crashes, so on
 // a remote device you learn nothing. This records a rolling timeline to localStorage
@@ -82,7 +82,7 @@
       if (S.samples.length > RING) S.samples = S.samples.slice(-RING);
       if (S.hires.length > HIRES_RING) S.hires = S.hires.slice(-HIRES_RING);
       localStorage.setItem(KEY, JSON.stringify(S));
-    } catch (e) { /* quota/full: drop silently, never throw into the game */ }
+    } catch (e) { /* quota/full: drop silently, never throw into the engine */ }
   }
 
   function logEvent(kind, msg) {

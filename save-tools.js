@@ -1,20 +1,20 @@
   // ============================================================================
-  // Silksong WebGL save export/import — DEVTOOLS CONSOLE PASTE TOOL
+  // WebGL save export/import — DEVTOOLS CONSOLE PASTE TOOL
   // ----------------------------------------------------------------------------
-  // HOW TO USE (in the game tab, F12 -> Console):
+  // HOW TO USE (in the browser tab, F12 -> Console):
   //   1. Paste this ENTIRE file once. It defines ssSave.* helpers.
-  //   2. ssSave.list()                 -> shows the save files it found in the game
+  //   2. ssSave.list()                 -> shows the save files it found in storage
   //   3. ssSave.download()             -> downloads the FIRST save as decrypted .json
   //      ssSave.download("user2.dat")  -> downloads a specific slot
   //   4. To import: ssSave.import(jsonStringOrObject)        -> writes to user1.dat
   //      ssSave.import(jsonStringOrObject, "user2.dat")      -> writes a specific slot
   //      (paste the JSON you previously downloaded; it re-encrypts + saves to disk)
   //
-  // WHAT IT DOES (matches Team Cherry's format, same as bloodorca/hollow):
+  // WHAT IT DOES (matches format, same as bloodorca/hollow):
   //   file bytes = [22-byte C# header][varint length][base64(AES-256-ECB(json))][0x0B]
   //   key = "UKu52ePUBwetZ9wNX88o54dnfKRu0T1l", PKCS7 padding.
   // Saves live in the browser's IndexedDB (IDBFS) — this reaches them via Module.FS
-  // and, on import, flushes back to IndexedDB so the running game can load them.
+  // and, on import, flushes back to IndexedDB so the running instance can load them.
   // ============================================================================
   (function () {
     "use strict";
@@ -29,11 +29,11 @@
     // (the same path the engine's own _JS_FileSystem_Sync uses).
     function getMount() {
       const M = (window.unityInstance && window.unityInstance.Module) || window.Module;
-      if (!M) throw new Error("Unity Module not found — is the game loaded?");
+      if (!M) throw new Error("Unity Module not found — is the application loaded?");
       const root = M.__unityIdbfsMount;
       if (!root || !root.mount || !root.mount.type)
         throw new Error("__unityIdbfsMount not ready — the save filesystem isn't mounted yet. " +
-                        "Get into the game (past the title screen) and try again.");
+                        "Get past the title screen and try again.");
       return root; // the /idbfs root MEMFS node
     }
     function isDirNode(n) {
@@ -303,7 +303,7 @@
     function resolveSave(nameOrPath) {
       const all = findSaves();
       if (!all.length) throw new Error("No player-slot saves (userN.dat) found under /idbfs. " +
-                                       "Create/enter a save slot in-game first, then retry.");
+                                       "Create/enter a save slot first, then retry.");
       if (!nameOrPath) {
         // default to the BARE "userN.dat" of the lowest slot (never a version-twin, never shared.dat)
         const bare = all.find(s => /^user\d+\.dat$/i.test(s.name));
@@ -374,15 +374,15 @@
         console.log("[ssSave] backed up raw " + s.path + " -> " + s.name + ".bak");
       },
 
-      // Encrypt JSON and write it back into the game, then flush to IndexedDB.
+      // Encrypt JSON and write it back, then flush to IndexedDB.
       // Accepts ANY of the three things you might paste:
       //   1. The decrypted inner save JSON (what ssSave.download produced)  -> re-encrypted.
       //   2. A restore-point / raw-save wrapper {"data":"<base64 .dat>", ...}
-      //      (what the game's restore points and *.dat-as-json exports look like)
+      //      (what restore points and *.dat-as-json exports look like)
       //      -> the already-encrypted .dat bytes inside `data` are used VERBATIM.
       //   3. A JS object of either of the above.
       // Writes to an EXISTING slot (matched by name), AND to that slot's version-twin
-      // (e.g. user1_1.0.29315.dat) so the game doesn't blank the slot on a mismatch.
+      // (e.g. user1_1.0.29315.dat) so the loader doesn't blank the slot on a mismatch.
       import: function (input, nameOrPath) {
         const out = toDatBytes(input); // Uint8Array of final .dat file bytes
         const s = resolveSave(nameOrPath); // throws with a slot list if not found
@@ -412,10 +412,10 @@
           console.log("[ssSave] wrote " + out.length + " bytes -> " + t.name);
         });
 
-        // flush MEMFS -> IndexedDB so the game can load it
+        // flush MEMFS -> IndexedDB so the application can load it
         syncToIndexedDB(function (err) {
           if (err) console.error("[ssSave] syncfs error:", err);
-          else console.log("[ssSave] ✓ flushed to IndexedDB. RELOAD the game (or return to title) to load the imported save.");
+          else console.log("[ssSave] ✓ flushed to IndexedDB. RELOAD the application (or return to title) to load the imported save.");
         });
         return targets.map(function (t) { return t.name; });
       },
@@ -424,7 +424,7 @@
     // Turn whatever the user pasted into the final .dat file bytes (Uint8Array).
     // A genuine user slot decrypts to the SAVE OBJECT directly: {playerData, sceneData, ...}.
     // A restore point / autosave decrypts to a WRAPPER: {saveGameData:{playerData,...}, date,
-    // version, autoSaveName}. Writing that wrapper into a slot makes the game NullReference on
+    // version, autoSaveName}. Writing that wrapper into a slot makes the application NullReference on
     // load. So we always normalize: get the decrypted payload, unwrap saveGameData if present,
     // verify it has playerData, then RE-ENCRYPT into a fresh slot .dat.
     function toDatBytes(input) {
@@ -459,7 +459,7 @@
 
       // 4) sanity: a loadable slot save has playerData.
       if (!obj || typeof obj !== "object" || !obj.playerData) {
-        throw new Error("This doesn't look like a Silksong save — expected a {playerData, sceneData} " +
+        throw new Error("This doesn't look like a valid save — expected a {playerData, sceneData} " +
                         "object (optionally wrapped in saveGameData). Got top-level keys: " +
                         Object.keys(obj || {}).join(", "));
       }

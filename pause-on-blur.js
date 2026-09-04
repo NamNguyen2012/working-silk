@@ -1,7 +1,7 @@
 // ============================================================================
 //  Silksong WebGL — pause while the window is unfocused
 // ----------------------------------------------------------------------------
-//  Switch apps -> the game freezes. Come back -> it resumes IMMEDIATELY (no
+//  Switch apps -> execution freezes. Come back -> it resumes IMMEDIATELY (no
 //  countdown; that is the deliberate difference from the Hollow Knight port).
 //  Audio is left running.
 //
@@ -32,7 +32,7 @@
 //    func#46691 calls set_interval; func#111544 calls set_main_loop_timing +
 //    clear_interval + cancel_main_loop; func#111541 calls the blur/focus
 //    callbacks. i.e. the engine keeps a timer-driven tick alongside the main loop.
-//    Gating only driver 1 leaves the game creeping along at ~1 fps.
+//    Gating only driver 1 leaves execution creeping along at ~1 fps.
 //
 //    How driver 2 is gated: wrap window.setInterval and freeze only callbacks that
 //    re-enter wasm. Discriminator = callback source contains "dynCall_vi". Of the
@@ -69,7 +69,7 @@
 
   // ── overlay ────────────────────────────────────────────────────────────────
   // Sits above the save panel (z-index 100000) and swallows clicks, so a stray
-  // click while the game is frozen can't queue up an action for the resume frame.
+  // click while paused can't queue up an action for the resume frame.
   const css = document.createElement("style");
   css.textContent = `
 #ss-pause-veil{

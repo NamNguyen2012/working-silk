@@ -1,4 +1,4 @@
-﻿/* Silksong Offline Lifecycle and UI Coordinator */
+/* Offline Lifecycle and UI Coordinator */
 (function () {
   'use strict';
 
@@ -168,7 +168,7 @@
         if (quota && Number.isFinite(quota)) {
           const available = quota - usage;
           if (available < manifest.totalBytes) {
-            console.warn('[offline] Available storage quota may be lower than game assets size');
+            console.warn('[offline] Available storage quota may be lower than assets size');
           }
         }
       } catch {}
@@ -198,7 +198,7 @@
               const pct = totalBytes > 0 ? (downloadedBytes / totalBytes) * 100 : 0;
               const mbDone = (downloadedBytes / (1024 * 1024)).toFixed(1);
               const mbTotal = (totalBytes / (1024 * 1024)).toFixed(1);
-              updateLoadingUI(`PREPARING OFFLINE GAME… ${pct.toFixed(0)}% (${mbDone} / ${mbTotal} MB)`, pct);
+              updateLoadingUI(`PREPARING OFFLINE… ${pct.toFixed(0)}% (${mbDone} / ${mbTotal} MB)`, pct);
             },
           });
         } catch (err) {
@@ -224,7 +224,7 @@
     await pinReleaseWithWorker(manifest.version, manifest);
 
     showOfflineBadge();
-    updateLoadingUI('READY OFFLINE - LAUNCHING GAME…', 100);
+    updateLoadingUI('READY OFFLINE - LAUNCHING…', 100);
 
     return manifest;
   })();

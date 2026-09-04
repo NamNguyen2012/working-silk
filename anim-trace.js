@@ -114,7 +114,7 @@
         ring: ring.slice(-1500),
         frames: frames.slice(-FRAME_RING),
       }));
-    } catch (e) { /* quota: ignore, never throw into the game */ }
+    } catch (e) { /* quota: ignore, never throw into the engine */ }
   }
 
   // ---- report ----------------------------------------------------------------

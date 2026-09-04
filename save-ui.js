@@ -172,7 +172,7 @@
       const base = nm.replace(/(_[\d.]+)?\.dat$/i, ".dat"); // user1_1.0.x.dat -> user1.dat
       if (/^user\d+\.dat$/i.test(base) && names.indexOf(base) < 0) names.push(base);
     });
-    if (!names.length) { sel.appendChild(el("option", { text: "(no slots — enter a save in-game)" })); return; }
+    if (!names.length) { sel.appendChild(el("option", { text: "(no slots — enter a save)" })); return; }
     names.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
     names.forEach(n => sel.appendChild(el("option", { value: n, text: n })));
   }
@@ -348,7 +348,7 @@
       if (ssReady()) { try { window.ssSave.list(); ok = true; } catch (e) {} }
       if (ok) { refreshSlots(slotSel); msg("ready — pick a slot, then Export or Import.", "ok"); }
       else if (tries < 120) setTimeout(waitForSaves, 1000);
-      else msg("save filesystem not mounted yet — enter a save slot in-game, then click ↻.", "warn");
+      else msg("save filesystem not mounted yet — enter a save slot, then click ↻.", "warn");
     })();
   }
 
