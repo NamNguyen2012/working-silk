@@ -136,7 +136,7 @@ test('interruption retains completed files; retry fetches only the incomplete as
   const fetcher = async request => {
     assert.ok(request instanceof Request);
     assert.equal(request.redirect, 'error');
-    assert.equal(request.cache, 'reload');
+    assert.equal(request.cache, 'no-store');
     requests.push(request.url);
     return request.url.endsWith('a.bundle') ? body(['a', 'bc']) :
       fail ? body(['d'], { error: 'connection interrupted' }) : body(['de', 'fg']);
@@ -145,12 +145,23 @@ test('interruption retains completed files; retry fetches only the incomplete as
   assert.equal(await (await cache.match(`${baseURL}Build/a.bundle`)).text(), 'abc');
   assert.equal(await cache.match(`${baseURL}Build/b.bundle`), undefined);
   assert.deepEqual(await verify({ cache, entries, baseURL }), { missing: [entries[1]], completedBytes: 3 });
-  assert.deepEqual(progress.at(-1), { completedBytes: 3, totalBytes: 7, path: entries[0].path });
+  assert.ok(progress.some(p => p.completedBytes === 3 && p.downloadedBytes === 4));
+  assert.deepEqual(progress.at(-1), { completedBytes: 3, downloadedBytes: 3, totalBytes: 7, path: entries[1].path });
   fail = false;
   await download({ cache, entries, baseURL, fetcher, onProgress: p => progress.push(p) });
   assert.deepEqual(requests, [`${baseURL}Build/a.bundle`, `${baseURL}Build/b.bundle`, `${baseURL}Build/b.bundle`]);
-  assert.deepEqual(progress.at(-1), { completedBytes: 7, totalBytes: 7, path: entries[1].path });
+  assert.deepEqual(progress.at(-1), { completedBytes: 7, downloadedBytes: 7, totalBytes: 7, path: entries[1].path });
   assert.deepEqual(await verify({ cache, entries, baseURL }), { missing: [], completedBytes: 7 });
+});
+
+test('explicit retrieval bypasses the HTTP cache but still writes the supplied asset cache', async () => {
+  const cache = new MemoryCache();
+  await api('cacheAssets')({ cache, entries: [entry()], baseURL, fetcher: async request => {
+    assert.equal(request.cache, 'no-store');
+    assert.equal(request.redirect, 'error');
+    return body(['abc']);
+  } });
+  assert.equal(await (await cache.match(`${baseURL}Build/a.bundle`)).text(), 'abc');
 });
 
 test('downloads flow into cache.put without aggregating the network body', async () => {
@@ -212,6 +223,58 @@ test('rejects wrong real byte lengths even when Content-Length claims the expect
       fetcher: async () => body(chunks, { headers: { 'Content-Length': '3' } }) }));
     assert.equal(cache.records.size, 0);
   }
+});
+
+test('downloadedBytes advances mid-file while completedBytes waits for atomic completion', async () => {
+  const download = api('cacheAssets');
+  const cache = new MemoryCache();
+  const entries = [entry(), entry('Build/b.bundle', 4)];
+  await download({ cache, entries: [entries[0]], baseURL, fetcher: async () => body(['abc']) });
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  let firstChunkRead;
+  const firstRead = new Promise(resolve => { firstChunkRead = resolve; });
+  const response = new Response(new ReadableStream({
+    async start(controller) {
+      controller.enqueue(new TextEncoder().encode('d'));
+      await gate;
+      controller.enqueue(new TextEncoder().encode('efg'));
+      controller.close();
+    },
+  }), { headers: { 'Content-Type': 'application/octet-stream' } });
+  const put = cache.put.bind(cache);
+  cache.put = (request, saved) => put(request, new Response(saved.body.pipeThrough(new TransformStream({
+    transform(chunk, controller) { firstChunkRead(); controller.enqueue(chunk); },
+  })), { headers: saved.headers }));
+  const progress = [];
+  const pending = download({ cache, entries, baseURL, fetcher: async request => {
+    assert.equal(request.url, `${baseURL}Build/b.bundle`, 'retry must skip the committed file');
+    return response;
+  }, onProgress: p => progress.push(p) });
+  try {
+    await firstRead;
+    assert.deepEqual(progress[0], { completedBytes: 3, downloadedBytes: 3, totalBytes: 7, path: null });
+    assert.deepEqual(progress.at(-1), { completedBytes: 3, downloadedBytes: 4, totalBytes: 7, path: entries[1].path });
+    assert.deepEqual(await api('verifyCache')({ cache, entries, baseURL }), { missing: [entries[1]], completedBytes: 3 });
+  } finally {
+    release();
+    await pending;
+  }
+  assert.deepEqual(progress.at(-1), { completedBytes: 7, downloadedBytes: 7, totalBytes: 7, path: entries[1].path });
+});
+
+test('fully downloaded but failed cache writes never increase completedBytes and reset in-flight progress', async () => {
+  const cache = new MemoryCache();
+  const progress = [];
+  cache.put = async (request, response) => {
+    await response.arrayBuffer();
+    assert.equal(progress.at(-1).completedBytes, 0, 'stream completion alone is not durable completion');
+    throw new DOMException('Disk full after stream consumption', 'QuotaExceededError');
+  };
+  await assert.rejects(api('cacheAssets')({ cache, entries: [entry()], baseURL,
+    fetcher: async () => body(['a', 'bc']), onProgress: p => progress.push(p) }), { name: 'QuotaExceededError' });
+  assert.deepEqual(progress.map(p => [p.completedBytes, p.downloadedBytes]), [[0, 0], [0, 1], [0, 3], [0, 0]]);
+  assert.deepEqual(await api('verifyCache')({ cache, entries: [entry()], baseURL }), { missing: [entry()], completedBytes: 0 });
 });
 
 test('rejects HTTP failures, HTML or wrong MIME, redirects, and unreadable responses', async () => {
@@ -283,13 +346,43 @@ test('cached shell responses retain CSP and cross-origin isolation policies', as
   for (const [header, value] of Object.entries(policies)) assert.equal(saved.headers.get(header), value);
 });
 
-test('missing, unmarked, corrupted, or differently versioned entries block readiness and are repaired', async () => {
+test('readiness and retries check atomic metadata without reading cached bodies', async () => {
+  const download = api('cacheAssets');
+  const cache = new MemoryCache();
+  await download({ cache, entries: [entry()], baseURL, fetcher: async () => body(['abc']) });
+  let bodyReads = 0;
+  let cancellations = 0;
+  cache.match = async request => {
+    const record = cache.records.get(cache.key(request));
+    if (!record) return undefined;
+    return new Response(new ReadableStream({
+      pull(controller) {
+        bodyReads++;
+        controller.enqueue(record.body);
+        controller.close();
+      },
+      cancel() { cancellations++; },
+    }, { highWaterMark: 0 }), record.init);
+  };
+  assert.deepEqual(await api('verifyCache')({ cache, entries: [entry()], baseURL }),
+    { missing: [], completedBytes: 3 });
+  await download({ cache, entries: [entry()], baseURL,
+    fetcher: () => assert.fail('a completed atomic cache entry must not be fetched again') });
+  assert.equal(bodyReads, 0, 'normal readiness/retry must not scan asset bytes');
+  assert.equal(cancellations, 2, 'release both unused matched response streams');
+});
+
+test('missing, unmarked, invalid-metadata, or differently versioned entries block readiness and are repaired', async () => {
   const download = api('cacheAssets');
   const verify = api('verifyCache');
   for (const invalidate of [
     cache => cache.delete(`${baseURL}Build/a.bundle`),
     cache => cache.put(`${baseURL}Build/a.bundle`, body(['abc'])),
-    cache => { cache.records.get(`${baseURL}Build/a.bundle`).body = new Uint8Array([97]); },
+    ...['X-SS-Offline-Bytes', 'Content-Length', 'Content-Type'].map(header => async cache => {
+      const response = await cache.match(`${baseURL}Build/a.bundle`);
+      response.headers.set(header, 'invalid');
+      await cache.put(`${baseURL}Build/a.bundle`, response);
+    }),
   ]) {
     const cache = new MemoryCache();
     await download({ cache, entries: [entry()], baseURL, fetcher: async () => body(['abc']) });

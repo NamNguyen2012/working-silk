@@ -105,32 +105,15 @@
   }
 
   async function savedEntryComplete(response, entry) {
-    if (!readable(response) || !matchesMIME(response, entry) ||
-        response.headers.get(BYTE_HEADER) !== String(entry.bytes) ||
-        response.headers.get(DIGEST_HEADER) !== entry.sha256.toLowerCase() ||
-        response.headers.get('Content-Length') !== String(entry.bytes)) {
-      await discardBody(response);
-      return false;
-    }
-    // Read only one cached asset stream at a time. Metadata alone cannot make
-    // missing/truncated data ready. This checks size, not cryptographic integrity.
-    const reader = response.body.getReader();
-    let bytes = 0;
-    try {
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) return bytes === entry.bytes;
-        bytes += value.byteLength;
-        if (bytes > entry.bytes) {
-          await reader.cancel();
-          return false;
-        }
-      }
-    } catch {
-      return false;
-    } finally {
-      reader.releaseLock();
-    }
+    // Trust only actual entries in the caller-owned cache with metadata that
+    // our counted, atomic cache.put published. Do not scan gigabytes on retry.
+    // This assumes exclusive trusted writers; it is not corruption detection.
+    const complete = Boolean(readable(response) && matchesMIME(response, entry) &&
+      response.headers.get(BYTE_HEADER) === String(entry.bytes) &&
+      response.headers.get(DIGEST_HEADER) === entry.sha256.toLowerCase() &&
+      response.headers.get('Content-Length') === String(entry.bytes));
+    await discardBody(response);
+    return complete;
   }
 
   async function inspectCache(cache, prepared) {
@@ -170,11 +153,17 @@
     const existing = await inspectCache(cache, prepared);
     const missing = new Set(existing.missing);
     let completedBytes = existing.completedBytes;
-    // Progress counts committed files only; failed/in-flight bytes are not ready.
-    if (onProgress) onProgress({ completedBytes, totalBytes, path: null });
+    // Only completedBytes indicates durable storage. downloadedBytes adds the
+    // current file's counted in-flight bytes and may roll back after failure.
+    const progress = (path, downloadedBytes = completedBytes) => {
+      if (onProgress) onProgress({ completedBytes, downloadedBytes, totalBytes, path });
+    };
+    progress(null);
     for (const { entry, url } of prepared) {
       if (!missing.has(entry)) continue;
-      const request = new Request(url, { cache: 'reload', redirect: 'error', mode: 'cors', credentials: 'same-origin' });
+      // Avoid a second asset copy in the HTTP cache; only cache.put stores it.
+      // Service-worker bypass is coordinated by the caller's download phase.
+      const request = new Request(url, { cache: 'no-store', redirect: 'error', mode: 'cors', credentials: 'same-origin' });
       const response = await fetcher(request);
       if (!readable(response) || !matchesMIME(response, entry)) {
         await discardBody(response);
@@ -195,6 +184,7 @@
               throw new Error(`HTML received for a non-HTML asset: ${entry.path}`);
             }
           }
+          progress(entry.path, completedBytes + bytes);
           controller.enqueue(chunk);
         },
         flush() {
@@ -218,10 +208,11 @@
         // transform backpressure cannot leave pipeTo waiting on a pending write.
         if (!counter.readable.locked) await counter.readable.cancel(error).catch(() => {});
         await Promise.allSettled([transfer, write]);
+        try { progress(entry.path); } catch { /* Keep the original download/write failure. */ }
         throw error;
       }
       completedBytes += entry.bytes;
-      if (onProgress) onProgress({ completedBytes, totalBytes, path: entry.path });
+      progress(entry.path);
     }
   }
 
