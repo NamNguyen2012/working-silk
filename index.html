@@ -12,6 +12,10 @@
     <!-- Save import/export: ssSave helpers + on-page panel (bottom-right). -->
     <script src="save-tools.js"></script>
     <script src="save-ui.js"></script>
+    <!-- Auto-copy slot JSON to clipboard on save (bench / Save & Quit) -->
+    <script src="ss-save-autocopy.js"></script>
+    <script src="offline-core.js"></script>
+    <script src="offline.js"></script>
     <!-- Freeze the engine while the window is unfocused; resumes immediately on return.
          Must load BEFORE Unity: it wraps setInterval to catch the engine's tick driver. -->
     <script src="pause-on-blur.js"></script>
@@ -104,12 +108,16 @@ function unityShowBanner(msg, type){
   console.log("[BANNER:"+type+"] "+msg);
 }
 
+// StreamingAssets: relative for portability (other hosts / local). When hosted on
+// *.azurewebsites.net the Build/w-pt.loader.js patch will still honor an absolute
+// URL if you inject one at deploy time — no code change needed for Azure.
+const STREAMING_ASSETS_URL = "StreamingAssets";
 const buildUrl = "Build";
 const config = {
   dataUrl: buildUrl + "/w-pt.data.unityweb",
   frameworkUrl: buildUrl + "/w-pt.framework.js.unityweb",
   codeUrl: buildUrl + "/w-pt.wasm.unityweb",
-  streamingAssetsUrl: "StreamingAssets",
+  streamingAssetsUrl: STREAMING_ASSETS_URL,
   companyName: "EDUrocks Group, Truffled, GN-Math",
   productName: "Hollow Knight SilkSong",
   productVersion: "1.0",
@@ -121,24 +129,29 @@ const config = {
 document.querySelector("#unity-loading-bar").style.display = "block";
 const progressBarFull = document.querySelector("#unity-progress-bar-full");
 
-const script = document.createElement("script");
-script.src = "Build/w-pt.loader.js"; // LOCAL loader, not CDN
-script.onload = () => {
-  createUnityInstance(document.querySelector("#unity-canvas"), config, (p) => {
-    progressBarFull.style.width = (p*100)+"%";
-    loadingText.textContent = "LOADING (local)… " + (p*100).toFixed(0) + "%";
-  }).then((inst) => {
-    unityInstance = inst;
-    window.unityInstance = inst;
-    document.querySelector("#unity-loading-bar").remove();
-    loadingText.remove();
-    console.log("[harness] Unity instance ready");
-  }).catch((e) => {
-    loadingText.textContent = "ERROR: " + e;
-    console.error(e);
-  });
-};
-document.body.appendChild(script);
+window.ssOfflineReady.then(() => {
+  const script = document.createElement("script");
+  script.src = "Build/w-pt.loader.js"; // LOCAL loader, not CDN
+  script.onload = () => {
+    createUnityInstance(document.querySelector("#unity-canvas"), config, (p) => {
+      progressBarFull.style.width = (p*100)+"%";
+      loadingText.textContent = "STARTING SILKSONG… " + (p*100).toFixed(0) + "%";
+    }).then((inst) => {
+      unityInstance = inst;
+      window.unityInstance = inst;
+      document.querySelector("#unity-loading-bar").remove();
+      loadingText.remove();
+      console.log("[harness] Unity instance ready");
+    }).catch((e) => {
+      loadingText.textContent = "ERROR: " + e;
+      console.error(e);
+    });
+  };
+  document.body.appendChild(script);
+}).catch((e) => {
+  loadingText.textContent = "OFFLINE INIT ERROR: " + e;
+  console.error(e);
+});
 </script>
   </body>
 </html>

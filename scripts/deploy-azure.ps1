@@ -8,6 +8,8 @@ param(
     [string]$ContainerName = "silksong-assets",
     [string]$GateToken = "",
     [string]$AllowedIPs = "",
+    [switch]$AddCurrentIP,
+    [string]$GatePolicy = "either",
     [string]$StagingDir = "dist/azure-staging",
     [string]$ZipPath = "dist/silksong-shell.zip"
 )
@@ -35,6 +37,32 @@ function Fail-Fast {
     param([string]$Message)
     Write-Host "  [ERROR] $Message" -ForegroundColor Red
     throw $Message
+}
+
+function Get-CurrentPublicIP {
+    try {
+        return (Invoke-RestMethod -Uri 'https://api.ipify.org?format=json' -TimeoutSec 5).ip
+    } catch {
+        try {
+            return (Invoke-RestMethod -Uri 'https://ifconfig.me/ip' -TimeoutSec 5).Trim()
+        } catch {
+            return $null
+        }
+    }
+}
+
+if ($AddCurrentIP) {
+    $curIP = Get-CurrentPublicIP
+    if ($curIP) {
+        if ($AllowedIPs) {
+            $AllowedIPs = "$AllowedIPs,$curIP"
+        } else {
+            $AllowedIPs = $curIP
+        }
+        Write-Host "  [+] Detected current device IP: $curIP (added to allowlist)" -ForegroundColor Green
+    } else {
+        Write-Warn "Could not auto-detect current device IP."
+    }
 }
 
 Write-Step "Checking Azure CLI Authentication & Scope"
@@ -180,19 +208,22 @@ if ($PreflightOnly) {
     Write-Host "Target App:       https://$AppName.azurewebsites.net"
     Write-Host "Target Container: $ContainerName on $StorageAccount"
     Write-Host "Shell Size:       $zipMb MB (F1 quota safe)"
-    Write-Host "Release Version:  $($stageResult.version)`n"
+    Write-Host "Release Version:  $($stageResult.version)"
+    Write-Host "Gate Token:       $(if ($GateToken) { $GateToken } else { '(none)' })"
+    Write-Host "Allowed IPs:      $(if ($AllowedIPs) { $AllowedIPs } else { '(none)' })"
+    Write-Host "Gate Policy:      $GatePolicy`n"
     return
 }
 
 # 10. Execution: Storage Container Creation
 Write-Step "Ensuring Azure Blob Container '$ContainerName'"
 
-$existingContainers = az storage container list --account-name $StorageAccount --auth-mode login --query "[?name=='$ContainerName'].name" --only-show-errors -o tsv
+$existingContainers = az storage container list --account-name $StorageAccount --auth-mode key --query "[?name=='$ContainerName'].name" --only-show-errors -o tsv
 $containerAlreadyExists = [bool]($existingContainers -and $existingContainers.Trim() -eq $ContainerName)
 
 if (-not $containerAlreadyExists) {
     Write-Host "  Creating container '$ContainerName' with blob public access..."
-    az storage container create --name $ContainerName --account-name $StorageAccount --auth-mode login --public-access blob --only-show-errors | Out-Null
+    az storage container create --name $ContainerName --account-name $StorageAccount --auth-mode key --public-access blob --only-show-errors | Out-Null
     Write-Success "Container '$ContainerName' created."
 } else {
     Write-Success "Container '$ContainerName' exists."
@@ -213,11 +244,14 @@ if (Test-Path $streamingAssetsSrc) {
     Write-Host "  Uploading batch from '$streamingAssetsSrc' to '$ContainerName/StreamingAssets'..."
     az storage blob upload-batch `
         --account-name $StorageAccount `
-        --auth-mode login `
+        --auth-mode key `
         --destination "$ContainerName/StreamingAssets" `
         --source $streamingAssetsSrc `
         --overwrite `
-        --only-show-errors | Out-Null
+        --only-show-errors
+    if ($LASTEXITCODE -ne 0) {
+        Fail-Fast "Failed to upload assets to blob storage."
+    }
     Write-Success "StreamingAssets uploaded successfully."
 }
 
@@ -238,9 +272,12 @@ $settings = @(
 )
 if ($GateToken) {
     $settings += "GATE_TOKEN=$GateToken"
-    if ($AllowedIPs) {
-        $settings += "ALLOWED_IPS=$AllowedIPs"
-    }
+}
+if ($AllowedIPs) {
+    $settings += "ALLOWED_IPS=$AllowedIPs"
+}
+if ($GateToken -or $AllowedIPs) {
+    $settings += "GATE_POLICY=$GatePolicy"
 }
 az webapp config appsettings set --name $AppName --resource-group $ResourceGroup --settings @settings --only-show-errors | Out-Null
 Write-Success "App settings and startup command configured."
@@ -262,7 +299,7 @@ try {
     Write-Success "Site responded with HTTP $($response.StatusCode)"
 } catch {
     $statusCode = $_.Exception.Response.StatusCode.value__
-    if ($GateToken -and $statusCode -eq 404) {
+    if (($GateToken -or $AllowedIPs) -and $statusCode -eq 404) {
         Write-Success "Site responded with HTTP 404 (expected for unauthenticated gate request)"
     } else {
         Write-Warn "Initial probe returned: $_"
@@ -273,10 +310,14 @@ Write-Step "DEPLOYMENT COMPLETE"
 Write-Host "`nSilksong Offline-Ready Deployment Successful!" -ForegroundColor Green
 Write-Host "Web App URL:     $appUrl"
 Write-Host "Blob Container:  https://$StorageAccount.blob.core.windows.net/$ContainerName/"
-Write-Host "Version:         $($stageResult.version)"
-if ($GateToken) {
-    Write-Host "Gate:            ENABLED (token required to unlock)"
-} else {
-    Write-Host "Gate:            DISABLED (publicly accessible)"
+Write-Host "Release Version: $($stageResult.version)"
+Write-Host "Gate Policy:     $GatePolicy"
+if ($AllowedIPs) {
+    Write-Host "Allowed IPs:     $AllowedIPs"
+    Write-Host "  -> Devices on allowed IPs access directly without needing a token."
 }
-Write-Host ""
+if ($GateToken) {
+    Write-Host "Gate Token:      $GateToken"
+    Write-Host "  -> Other authorized users access via: $appUrl/?token=$GateToken"
+}
+Write-Host "Manage IPs:      Run '.\scripts\manage-ips.ps1' on this device to add/remove IPs anytime.`n"

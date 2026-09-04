@@ -1,4 +1,4 @@
-﻿# Silksong Webport: Offline Architecture and Deployment Guide
+# Silksong Webport: Offline Architecture and Deployment Guide
 
 ## 1. Overview & Architecture
 
@@ -101,14 +101,35 @@ powershell -ExecutionPolicy Bypass -File scripts/deploy-azure.ps1 -PreflightOnly
 
 ### 4.4 Live Deployment
 
-Deploy to Azure with optional gate authentication:
+Deploy to Azure with combined Method 1 (Secret Token) and Method 2 (IP Allowlisting):
 
 ```powershell
-# Public deployment (no gate)
-powershell -ExecutionPolicy Bypass -File scripts/deploy-azure.ps1
+# Deploy with Token and auto-detected IP for this device:
+powershell -ExecutionPolicy Bypass -File scripts/deploy-azure.ps1 -GateToken "YOUR_SECRET_TOKEN" -AddCurrentIP
 
-# Gated deployment (requires secret token or allowed IP)
-powershell -ExecutionPolicy Bypass -File scripts/deploy-azure.ps1 -GateToken "YOUR_SECRET_TOKEN"
+# Deploy with manual IP list:
+powershell -ExecutionPolicy Bypass -File scripts/deploy-azure.ps1 -GateToken "YOUR_SECRET_TOKEN" -AllowedIPs "86.146.93.91,1.2.3.4"
+```
+
+### 4.5 Quick IP Gate Management (Instant updates on this device)
+
+You can view, add, or remove allowed IPs on Azure at any time without redeploying the shell:
+
+```powershell
+# Interactive menu (detects current device IP, allows 1-click allowlisting):
+powershell -ExecutionPolicy Bypass -File scripts/manage-ips.ps1
+
+# Instant 1-liner to allow this device's current public IP:
+powershell -ExecutionPolicy Bypass -File scripts/manage-ips.ps1 -AddCurrent
+
+# Add specific IP:
+powershell -ExecutionPolicy Bypass -File scripts/manage-ips.ps1 -Add "203.0.113.5"
+
+# List current allowed IPs:
+powershell -ExecutionPolicy Bypass -File scripts/manage-ips.ps1 -List
+
+# Remove an IP:
+powershell -ExecutionPolicy Bypass -File scripts/manage-ips.ps1 -Remove "203.0.113.5"
 ```
 
 ---
@@ -124,6 +145,8 @@ powershell -ExecutionPolicy Bypass -File scripts/deploy-azure.ps1 -GateToken "YO
    - Save data is managed via IndexedDB (`/idbfs`) by Unity's filesystem layer.
    - `save-tools.js` and `save-ui.js` provide manual export/import and auto-clipboard backup so save states are preserved even if the browser clears site data.
 
-3. **Gated Disguise Mode**:
-   - When `GATE_TOKEN` is set, unauthorized requests receive an authentic Azure App Service 404 page (`404.html`), concealing the presence of the game.
-   - Navigating with `?token=YOUR_TOKEN` sets a secure cookie for subsequent access.
+3. **Gated Disguise Mode (Method 1 + Method 2)**:
+   - When gated, unauthorized visitors receive an authentic Azure App Service 404 page (`404.html`), completely concealing the presence of the game.
+   - **Allowed IPs (Method 2)**: Devices matching an allowed IP connect directly without needing tokens or cookies.
+   - **Secret Token (Method 1)**: Users on dynamic/mobile IPs unlock full access by visiting `?token=YOUR_TOKEN` once.
+   - **Gate Policy**: Defaults to `either` (flexible: allowed IP OR valid token). Can be set to `both` (strict: must be on allowed IP AND have token).
