@@ -27,7 +27,6 @@ const REQUIRED_SHELL_FILES = [
 const OPTIONAL_SERVER_FILES = [
   'gate_server.py',
   '404.html',
-  'manifest.webmanifest',
 ];
 
 const RUNTIME_EXTENSIONS = new Set(['.bin', '.hash', '.json', '.bundle', '.webm']);

@@ -19,7 +19,6 @@ const ALLOWED_SHELL_FILES = new Set([
   'offline-manifest.json',
   'gate_server.py',
   '404.html',
-  'manifest.webmanifest',
   'TemplateData/style.css',
   'TemplateData/favicon.ico',
   'Build/w-pt.loader.js',
