@@ -294,6 +294,22 @@
            " skipped mid-save, every " + SPOOL_TICK_MS + "ms)";
   };
 
+  // PFSM-COMPLETION-WINDOW: the encounter records completion before this delayed
+  // wall transition finishes. The globally unique wall FSMs ignore FINISHED while
+  // resting; after their legitimate BREAK enters Antic, this recovers a dropped
+  // animation callback. See docs/superpowers/specs/2026-09-09-playmaker-completion-window-desync.md.
+  const CRUMBLE_GATE_HOSTS = ["Crumble Gate", "Crumble Gate (1)"];
+  const CRUMBLE_GATE_TICK_MS = 2000;
+  function crumbleGateWatchdogTick() {
+    const inst = window.unityInstance;
+    if (!inst || !inst.SendMessage || saveFlushing()) return;
+    CRUMBLE_GATE_HOSTS.forEach(function (host) {
+      try { inst.SendMessage(host, "SendEvent", "FINISHED"); }
+      catch (e) { /* scene not loaded: expected, DROP-filtered */ }
+    });
+  }
+  setInterval(crumbleGateWatchdogTick, CRUMBLE_GATE_TICK_MS);
+
   // ---- no on-page panel ----
   // The former bottom-left button box (BIND/STUCK/NUDGE/recovered/report) has been
   // removed. The one action worth surfacing — the FINISHED nudge — now lives in the
