@@ -52,6 +52,15 @@ A JavaScript watchdog is acceptable only if:
 
 For `Bone_01`, only `Crumble Gate` and `Crumble Gate (1)` meet these criteria. Their resting `Idle` states ignore `FINISHED`; only a legitimate prior `BREAK` can put them into `Antic`, where `FINISHED` completes the intended transition.
 
+## Live validation
+
+- **Date:** 2026-09-10
+- **Commit:** `9a77dc9` (`fix: recover dropped arena wall callback`)
+- **Build:** local full build from `E:/silksong/silksong-game-quarter`
+- **Result:** user-confirmed working in the affected `Bone_01` arena. The wall state now follows the intended encounter completion sequence instead of appearing prematurely advanced.
+- **Conclusion:** the narrow two-host `FINISHED` watchdog is a validated mitigation for the confirmed `PFSM-COMPLETION-WINDOW` case.
+- **Boundary:** this validation does not establish that the three candidate scenes have the same runtime failure; they remain unpatched pending independent reproduction.
+
 ## Diagnostic procedure
 
 1. Identify the persistent component and effective scene/object record key.
