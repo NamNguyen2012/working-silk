@@ -1,5 +1,7 @@
 # Paused-inventory tool-tween clock-domain cleanup desynchronization
 
+> **Rejected for the current pink-screen bug (2026-09-11):** the browser fetched the implementation containing a repeating `Tween Tool.Cancel()` call, but the user's live reproduction remained pink. This disproves `Tween Tool` teardown as the controlling boundary for this symptom. Do not reuse `UITWEEN-CLOCK-DESYNC` for a future report unless a one-shot `Cancel()` probe first clears that report's artifact.
+
 ## Diagnostic identity
 
 - **Canonical label:** paused-inventory tool-tween clock-domain cleanup desynchronization
@@ -71,6 +73,7 @@ Classify another report as `UITWEEN-CLOCK-DESYNC` only when all applicable evide
 ## Validation status
 
 - Static root-cause trace: complete.
-- One-shot `Cancel` confirmation: deferred to the user's gameplay test by explicit instruction on 2026-09-11.
-- Automatic recovery: implemented locally in `anim-trace.js`; the focused watchdog suite and full 69-test Node regression suite pass, as does the 5-test Python gate suite.
-- User acceptance matrix: pending Straight Pin, Longneedle/Longpin, Druid's Eye, Compass, and Thread Sphere tests.
+- One-shot `Cancel` confirmation: not observed before implementation; the user explicitly deferred it to gameplay testing.
+- Automatic recovery trial: rejected. The browser fetched the new script, repeated cancellation did not clear the overlay, and the ineffective watchdog was removed before further diagnosis.
+- User acceptance result: failed with the persistent coral overlay still present after equipping an affected tool.
+- Next action: reopen root-cause investigation and identify the actual full-screen renderer or camera effect before proposing another fix.

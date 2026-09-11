@@ -1,5 +1,7 @@
 # Tool Equip Pink Screen Implementation Plan
 
+> **Outcome (2026-09-11): rejected after live test.** The browser fetched the watchdog build, but repeated `Tween Tool.Cancel()` calls did not clear the coral overlay. The implementation was removed and the root-cause investigation was reopened. Unchecked gameplay steps below are retained as the record of the safety gate that was deferred.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Prevent the inventory's category-coloured `Tween Tool` effect from remaining over the canvas after a tool has already equipped, without modifying tool data, packed assets, save state, or unrelated gameplay watchdogs.
