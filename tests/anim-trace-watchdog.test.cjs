@@ -44,15 +44,20 @@ function boot({ withUnity = true, flushing = false } = {}) {
   return { calls, intervals };
 }
 
-test('periodic recovery sends FINISHED only to the HUD and two arena wall hosts', () => {
+test('periodic recovery sends only the intended HUD, arena wall, and tool tween messages', () => {
   const runtime = boot();
   for (const interval of runtime.intervals) interval.callback();
   assert.deepEqual(runtime.calls, [
     ['Spool', 'SendEvent', 'FINISHED'],
     ['Crumble Gate', 'SendEvent', 'FINISHED'],
     ['Crumble Gate (1)', 'SendEvent', 'FINISHED'],
+    ['Tween Tool', 'Cancel', undefined],
   ]);
-  assert.deepEqual(runtime.intervals.map(item => item.milliseconds), [2000, 2000]);
+  assert.deepEqual(runtime.intervals.map(item => item.milliseconds), [2000, 2000, 2000]);
+  assert.equal(
+    runtime.calls.some(call => call[0] === 'Tween Tool' && call[1] === 'SendEvent'),
+    false,
+  );
 });
 
 test('periodic recovery sends nothing while a save is flushing', () => {

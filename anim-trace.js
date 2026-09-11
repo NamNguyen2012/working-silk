@@ -310,6 +310,20 @@
   }
   setInterval(crumbleGateWatchdogTick, CRUMBLE_GATE_TICK_MS);
 
+  // UITWEEN-CLOCK-DESYNC: tool placement commits before its paused-inventory
+  // presentation is torn down. Cancel is the component's own interruption path:
+  // it preserves any pending callback and deactivates only the transient tween.
+  // See docs/superpowers/specs/2026-09-10-tool-equip-tween-clock-desync.md.
+  const TOOL_TWEEN_HOST = "Tween Tool";
+  const TOOL_TWEEN_TICK_MS = 2000;
+  function toolTweenWatchdogTick() {
+    const inst = window.unityInstance;
+    if (!inst || !inst.SendMessage || saveFlushing()) return;
+    try { inst.SendMessage(TOOL_TWEEN_HOST, "Cancel"); }
+    catch (e) { /* inactive outside a tool tween: expected, DROP-filtered */ }
+  }
+  setInterval(toolTweenWatchdogTick, TOOL_TWEEN_TICK_MS);
+
   // ---- no on-page panel ----
   // The former bottom-left button box (BIND/STUCK/NUDGE/recovered/report) has been
   // removed. The one action worth surfacing — the FINISHED nudge — now lives in the
