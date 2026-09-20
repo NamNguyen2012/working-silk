@@ -1,3 +1,5 @@
-﻿dist/
+dist/
+StreamingAssets/
+Build/
 __pycache__/
 *.pyc

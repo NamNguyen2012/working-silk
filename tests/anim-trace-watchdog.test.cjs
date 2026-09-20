@@ -8,7 +8,7 @@ const { runInNewContext } = require('node:vm');
 
 const source = readFileSync(path.join(__dirname, '..', 'anim-trace.js'), 'utf8');
 
-function boot({ withUnity = true, flushing = false } = {}) {
+function boot({ withUnity = true, flushing = false, search = '' } = {}) {
   const intervals = [];
   const calls = [];
   const quiet = () => {};
@@ -17,6 +17,7 @@ function boot({ withUnity = true, flushing = false } = {}) {
   const window = {
     addEventListener: quiet,
     localStorage,
+    location: { search },
   };
   if (withUnity) {
     window.unityInstance = {
@@ -38,6 +39,7 @@ function boot({ withUnity = true, flushing = false } = {}) {
     document: { createElement: () => ({ click: quiet }) },
     URL: { createObjectURL: () => 'blob:test' },
     Blob: class Blob {},
+    URLSearchParams,
   };
   context.globalThis = context;
   runInNewContext(source, context, { filename: 'anim-trace.js' });
@@ -67,4 +69,14 @@ test('periodic recovery is inert before the Unity bridge exists', () => {
     for (const interval of runtime.intervals) interval.callback();
   });
   assert.deepEqual(runtime.calls, []);
+});
+
+test('noarena query disables only the arena wall watchdog', () => {
+  const runtime = boot({ search: '?noarena=1' });
+  for (const interval of runtime.intervals) interval.callback();
+
+  assert.deepEqual(runtime.calls, [
+    ['Spool', 'SendEvent', 'FINISHED'],
+  ]);
+  assert.deepEqual(runtime.intervals.map(item => item.milliseconds), [2000]);
 });

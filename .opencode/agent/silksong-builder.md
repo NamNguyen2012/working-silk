@@ -2,7 +2,9 @@
 description: Manually selected write-capable implementer of one approved Silksong causal test or fix
 mode: primary
 permission:
-  edit: ask
+  edit: allow
+  task:
+    "*": deny
   bash:
     "*": ask
     "git status*": allow
@@ -10,6 +12,8 @@ permission:
     "git log*": allow
     "git rev-parse*": allow
     "git branch --show-current*": allow
+    "node --test*": allow
+    "git diff --check*": allow
     "git reset*": deny
     "git clean*": deny
     "git stash*": deny

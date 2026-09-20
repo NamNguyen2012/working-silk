@@ -9,6 +9,12 @@
     <script src="crashtrack.js"></script>
     <!-- Bind-animation loop diagnostic: wraps console.* BEFORE Unity so it captures all engine output. -->
     <script src="anim-trace.js"></script>
+    <!-- L3-vs-L6 completion probe: inert console commands only (ssCompletionProbe/ssCompletionFinish). No timers, no auto-send. -->
+    <script src="ss-completion-probe.js"></script>
+    <!-- Act3-like world snapshot: inert console command only (ssAct3Snapshot). No timers, no polling, no writes. -->
+    <script src="ss-act3-probe.js"></script>
+    <!-- Local-only renderer probe. It is inert unless the URL includes ?pinkdiag=1. -->
+    <script src="tool-pink-diag.js"></script>
     <!-- Save import/export: ssSave helpers + on-page panel (bottom-right). -->
     <script src="save-tools.js"></script>
     <script src="save-ui.js"></script>
@@ -132,6 +138,7 @@ script.onload = () => {
   }).then((inst) => {
     unityInstance = inst;
     window.unityInstance = inst;
+    if (window.__toolPinkDiag) window.__toolPinkDiag.arm(document.querySelector("#unity-canvas"));
     document.querySelector("#unity-loading-bar").remove();
     loadingText.remove();
     console.log("[harness] Unity instance ready");

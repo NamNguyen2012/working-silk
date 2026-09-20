@@ -308,7 +308,12 @@
       catch (e) { /* scene not loaded: expected, DROP-filtered */ }
     });
   }
-  setInterval(crumbleGateWatchdogTick, CRUMBLE_GATE_TICK_MS);
+  // Diagnostic A/B only: leave the proven fix enabled unless this explicit
+  // localhost test flag is present.
+  const arenaWatchdogDisabled = new URLSearchParams(window.location.search).get("noarena") === "1";
+  if (!arenaWatchdogDisabled) {
+    setInterval(crumbleGateWatchdogTick, CRUMBLE_GATE_TICK_MS);
+  }
 
   // ---- no on-page panel ----
   // The former bottom-left button box (BIND/STUCK/NUDGE/recovered/report) has been
